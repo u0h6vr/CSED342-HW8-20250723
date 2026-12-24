@@ -14,3 +14,4 @@ class GPTConfig:
     pre_ln: bool = os.environ.get("HW8_PRE_LN", "0") == "1"
     rms_norm: bool = os.environ.get("HW8_RMS_NORM", "0") == "1"
     rope: bool = os.environ.get("HW8_ROPE", "0") == "1"
+    swiglu: bool = os.environ.get("HW8_SWIGLU", "0") == "1"

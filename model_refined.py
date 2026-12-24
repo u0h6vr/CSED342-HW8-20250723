@@ -115,13 +115,32 @@ class CausalSelfAttention(nn.Module):
 class MLP(nn.Module):
     def __init__(self, config):
         super().__init__()
-        self.c_fc = nn.Linear(config.n_embd, 4 * config.n_embd)
-        self.gelu = nn.GELU(approximate="tanh")
-        self.c_proj = nn.Linear(4 * config.n_embd, config.n_embd)
+
+        self.swiglu = config.swiglu
+
+        if self.swiglu:
+            hidden_dim = (8 * config.n_embd) // 3
+
+            self.c_gate = nn.Linear(config.n_embd, hidden_dim)
+            self.c_up = nn.Linear(config.n_embd, hidden_dim)
+            self.c_proj = nn.Linear(hidden_dim, config.n_embd)
+
+        else:
+            self.c_fc = nn.Linear(config.n_embd, 4 * config.n_embd)
+            self.gelu = nn.GELU(approximate="tanh")
+            self.c_proj = nn.Linear(4 * config.n_embd, config.n_embd)
+
         self.dropout = nn.Dropout(config.dropout)
 
     def forward(self, x):
-        return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))
+        if self.swiglu:
+            gate = F.silu(self.c_gate(x))
+            up = self.c_up(x)
+            x = gate * up
+        else:
+            x = self.gelu(self.c_fc(x))
+
+        return self.dropout(self.c_proj(x))
 
 
 class Block(nn.Module):
