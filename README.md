@@ -16,7 +16,7 @@ Complete this table after training the baseline model (Problem 2). Include the s
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.1594 | 8.0377 | 4,902,400 |
 
 **Report:** [Final report PDF](report/final_report.pdf) (create the `report/` directory yourself).
 
@@ -153,31 +153,3 @@ Keep all provided files and directories. You do not need to manually remove trai
 Submit **both your GitHub URL and final report PDF to PLMS** by December 26, 2026, 23:59 KST. The PDF must match the report in GitHub. Submissions up to 24 hours late receive a 50% penalty; submissions after December 27, 2026, 23:59 KST are not accepted.
 
 Do not commit credentials or duplicate datasets.
-
-
-## Problem 2: Baseline Results
-
-### Training
-
-```bash
-python train.py --out runs/baseline --device auto
-```
-
-### Evaluation
-
-```bash
-python evaluate.py --checkpoint runs/baseline/best.pt --split val
-python evaluate.py --checkpoint runs/baseline/best.pt --split test
-```
-
-### Results
-
-| Model | Validation PPL | Test PPL | Parameters |
-|---|---:|---:|---:|
-| Baseline (Problem 2) | 8.1594 | 8.0377 | 4,902,400 |
-
-### Text Generation
-
-```bash
-python sample.py --checkpoint runs/baseline/best.pt --prompt "Once upon a time"
-```
