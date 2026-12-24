@@ -13,3 +13,4 @@ class GPTConfig:
     dropout: float = 0.1
     pre_ln: bool = os.environ.get("HW8_PRE_LN", "0") == "1"
     rms_norm: bool = os.environ.get("HW8_RMS_NORM", "0") == "1"
+    rope: bool = os.environ.get("HW8_ROPE", "0") == "1"

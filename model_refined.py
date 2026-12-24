@@ -17,6 +17,18 @@ def make_norm(config):
     return nn.LayerNorm(config.n_embd, eps=1e-5)
 
 
+def apply_rope(x, cos, sin):
+    x_even = x[..., 0::2]
+    x_odd = x[..., 1::2]
+
+    rotated_even = x_even * cos - x_odd * sin
+    rotated_odd = x_even * sin + x_odd * cos
+
+    return torch.stack(
+        (rotated_even, rotated_odd), dim=-1
+    ).flatten(-2)
+
+
 def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     """Prepare input token IDs and their correct next-token IDs.
     Example: input = [12, 300, 87], target = [300, 87, 42].
@@ -39,6 +51,31 @@ class CausalSelfAttention(nn.Module):
         self.n_embd = config.n_embd
         self.head_dim = config.n_embd // config.n_head
         self.block_size = config.block_size
+        self.rope = config.rope
+        if self.rope:
+            assert self.head_dim % 2 == 0
+
+            inv_freq = 1.0 / (
+                    10000 ** (
+                    torch.arange(0, self.head_dim, 2).float()
+                    / self.head_dim
+            )
+            )
+
+            positions = torch.arange(config.block_size).float()
+            angles = torch.outer(positions, inv_freq)
+
+            self.register_buffer(
+                "rope_cos",
+                angles.cos()[None, None, :, :],
+                persistent=False
+            )
+
+            self.register_buffer(
+                "rope_sin",
+                angles.sin()[None, None, :, :],
+                persistent=False
+            )
         self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd)
         self.c_proj = nn.Linear(config.n_embd, config.n_embd)
         self.attn_dropout = nn.Dropout(config.dropout)
@@ -60,6 +97,12 @@ class CausalSelfAttention(nn.Module):
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
         # Copy your implementation of 2a from model.py or implement an alternative.
+        if self.rope:
+            cos = self.rope_cos[:, :, :length, :].to(q.dtype)
+            sin = self.rope_sin[:, :, :length, :].to(q.dtype)
+
+            q = apply_rope(q, cos, sin)
+            k = apply_rope(k, cos, sin)
         scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
         scores = scores.masked_fill(~mask, float("-inf"))
         weights = F.softmax(scores, dim=-1)
@@ -108,7 +151,11 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        self.wpe = (
+            None
+            if config.rope
+            else nn.Embedding(config.block_size, config.n_embd)
+        )
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         self.ln_f = (
@@ -136,11 +183,14 @@ class GPT(nn.Module):
 
     def forward(self, idx):
         """Predict next-token logits of shape (B, T, V), where V=512."""
-        positions = torch.arange(idx.shape[1], device=idx.device)
-        token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
-        # Copy your implementation of 2c from model.py or implement an alternative.
-        x = self.drop(token_embeddings + position_embeddings)
+        x = self.wte(idx)
+
+        if self.wpe is not None:
+            positions = torch.arange(idx.shape[1], device=idx.device)
+            x = x + self.wpe(positions)
+
+        x = self.drop(x)
+
         for block in self.blocks:
             x = block(x)
 
