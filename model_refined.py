@@ -11,6 +11,12 @@ from torch.nn import functional as F
 from model_refined_config import GPTConfig
 
 
+def make_norm(config):
+    if config.rms_norm:
+        return nn.RMSNorm(config.n_embd, eps=1e-5)
+    return nn.LayerNorm(config.n_embd, eps=1e-5)
+
+
 def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     """Prepare input token IDs and their correct next-token IDs.
     Example: input = [12, 300, 87], target = [300, 87, 42].
@@ -79,9 +85,9 @@ class Block(nn.Module):
     def __init__(self, config):
         super().__init__()
         self.pre_ln = config.pre_ln
-        self.ln_1 = nn.LayerNorm(config.n_embd, eps=1e-5)
+        self.ln_1 = make_norm(config)
         self.attn = CausalSelfAttention(config)
-        self.ln_2 = nn.LayerNorm(config.n_embd, eps=1e-5)
+        self.ln_2 = make_norm(config)
         self.mlp = MLP(config)
 
     def forward(self, x):
@@ -106,7 +112,7 @@ class GPT(nn.Module):
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         self.ln_f = (
-            nn.LayerNorm(config.n_embd, eps=1e-5)
+            make_norm(config)
             if config.pre_ln
             else nn.Identity()
         )
